@@ -508,8 +508,31 @@ where
         ExprEnum::And(lhs, rhs) => binary_op(lhs, rhs, e.span, ctx, "And")?,
         ExprEnum::Or(lhs, rhs) => binary_op(lhs, rhs, e.span, ctx, "Or")?,
         ExprEnum::Conditional(cond, true_branch, false_branch) => {
-            tc_coerce_type(&tc_expr_forward(cond, ctx)?, &TypeDecl::I32, cond.span, ctx)?;
-            let true_type = tc_stmts_forward(true_branch, ctx)?;
+            let true_type;
+            if let ExprEnum::VarAssign(lhs, rhs) = &cond.expr
+                && let ExprEnum::Option(lhs) = &lhs.expr
+                && let ExprEnum::Variable(lhs_var) = &lhs.expr
+            {
+                let rhs_res = tc_expr_forward(rhs, ctx)?;
+                let Some(RetType::Some(rhs_ty)) = rhs_res.determine() else {
+                    return Err(TypeCheckError::new(
+                        format!(
+                            "Binding conditional expression could not determine RHS type: {:?}",
+                            rhs_res
+                        ),
+                        e.span,
+                        ctx.source_file,
+                    ));
+                };
+                let mut subctx = TypeCheckContext::push_stack(ctx, RetType::Some(rhs_ty.clone()));
+                subctx
+                    .variables
+                    .insert(lhs_var, VariableType::local(rhs_ty.into()));
+                true_type = tc_stmts_forward(true_branch, &mut subctx)?;
+            } else {
+                tc_coerce_type(&tc_expr_forward(cond, ctx)?, &TypeDecl::I32, cond.span, ctx)?;
+                true_type = tc_stmts_forward(true_branch, ctx)?;
+            }
             if let Some(false_type) = false_branch {
                 let false_type = tc_stmts_forward(false_type, ctx)?;
                 binary_op_type(&true_type, &false_type, e.span, ctx).map_err(|_| {

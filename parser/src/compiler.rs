@@ -968,9 +968,32 @@ fn emit_expr<'src>(
         ExprEnum::And(lhs, rhs) => Ok(emit_binary_op(compiler, OpCode::And, lhs, rhs)?),
         ExprEnum::Or(lhs, rhs) => Ok(emit_binary_op(compiler, OpCode::Or, lhs, rhs)?),
         ExprEnum::Conditional(cond, true_branch, false_branch) => {
-            let cond = emit_expr(cond, compiler)?.to_stack(compiler);
+            let stk_var;
+            if let ExprEnum::VarAssign(lhs, rhs) = &cond.expr
+                && let ExprEnum::Option(lhs) = &lhs.expr
+                && let ExprEnum::Variable(lhs_var) = &lhs.expr
+            {
+                let local = compiler
+                    .locals
+                    .last()
+                    .ok_or_else(|| CompileError::new(lhs.span, CEK::LocalsStackUnderflow))?
+                    .len();
+                stk_var = emit_expr(rhs, compiler)?.to_stack(compiler);
+                compiler.target_stack[stk_var] = Target::Local(local);
+
+                let locals = compiler
+                    .locals
+                    .last_mut()
+                    .ok_or_else(|| CompileError::new(cond.span, CEK::LocalsStackUnderflow))?;
+                locals.push(LocalVar {
+                    name: lhs_var.to_string(),
+                    stack_idx: stk_var,
+                });
+            } else {
+                stk_var = emit_expr(cond, compiler)?.to_stack(compiler);
+            }
             let cond_inst_idx = compiler.bytecode.instructions.len();
-            compiler.push_inst(OpCode::Jf, cond as u8, 0);
+            compiler.push_inst(OpCode::Jf, stk_var as u8, 0);
             let true_branch = emit_stmts(true_branch, compiler)?;
             if let Some(false_branch) = false_branch {
                 let true_inst_idx = compiler.bytecode.instructions.len();

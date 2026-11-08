@@ -309,3 +309,9 @@ fn cmp() {
         compile_and_run_with(&s, move |vals| assert_eq!(vals[0], Value::I32(expected))).unwrap();
     }
 }
+
+#[test]
+fn test_opt_cond() {
+    let src = "var b = ?42; print(if ?a = b { a } else { 0 });";
+    compile_and_run_with(src, |vals| assert_eq!(vals, &[Value::I32(1)])).unwrap();
+}
