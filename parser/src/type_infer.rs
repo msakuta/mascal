@@ -136,14 +136,14 @@ pub struct VariableType {
 }
 
 impl VariableType {
-    fn parameter(ts: TypeSet) -> Self {
+    pub fn parameter(ts: TypeSet) -> Self {
         Self {
             parameter: true,
             ts,
         }
     }
 
-    fn local(ts: TypeSet) -> Self {
+    pub fn local(ts: TypeSet) -> Self {
         Self {
             parameter: false,
             ts,
@@ -182,6 +182,10 @@ impl<'src, 'native, 'ctx> TypeCheckContext<'src, 'native, 'ctx> {
             typedefs: HashMap::new(),
             _phantom: PhantomData,
         }
+    }
+
+    pub fn set_var(&mut self, name: &'src str, ty: VariableType) {
+        self.variables.insert(name, ty);
     }
 
     fn get_var(&self, name: &str) -> Option<&VariableType> {
